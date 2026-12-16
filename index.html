@@ -151,10 +151,16 @@
       <!-- 8 種顯示模式切換列 -->
       <div id="screenModesBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
 
-      <!-- 播放廣播系統列（GitHub ./audio/ 音訊 + 雙語廣播 1–8 + 下一站 AI 語音） -->
+      <!-- 播放廣播系統列（GitHub ./audio/ 音訊 + 播 PA 按鈕 + 雙語廣播 1–8） -->
       <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-gray-100">
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="text-xs font-extrabold text-gray-700 mr-0.5">播放廣播:</span>
+          <button id="playPaBtn" type="button" class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold transition cursor-pointer shadow-2xs" title="播放目前站點／下一站 PA 廣播">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+            </svg>
+            <span>播 PA</span>
+          </button>
           <button id="githubAudioSourceBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-extrabold transition cursor-pointer">
             <span id="githubAudioSourceLabel">GitHub 音訊：./tml/up & dn</span>
           </button>
@@ -936,7 +942,6 @@
         }
 
         if (line.nameZh === '將軍澳綫') {
-          // 北角, 鰂魚涌, 油塘, 調景嶺, 將軍澳, 坑口, 寶琳, 康城
           const beforeTko = base.filter((s) =>
             ['北角', '鰂魚涌', '油塘', '調景嶺'].includes(s.nameZh)
           );
@@ -946,13 +951,11 @@
           const lohas = base.find((s) => s.nameZh === '康城');
 
           if (state.isReversed) {
-            // 往北角/調景嶺方向：起點可選 寶琳（經坑口 -> 將軍澳）或 康城（直達將軍澳）
             if (branchCfg.getOrigin() === '康城') {
               return [lohas, tko, ...[...beforeTko].reverse()];
             }
             return [poLam, hangHau, tko, ...[...beforeTko].reverse()];
           } else {
-            // 往寶琳/康城方向：北角 -> ... -> 將軍澳 -> (坑口 -> 寶琳 或 康城)
             if (branchCfg.getOutTerminus() === '康城') {
               return [...beforeTko, tko, lohas];
             }
@@ -1196,17 +1199,12 @@
     }
 
     function getTmlDirectionFolder() {
-      // 屯馬綫：stations[0] 係屯門，stations[26] 係烏溪沙
-      // state.isReversed === false -> 屯門 -> 烏溪沙（下行 dn）；true -> 烏溪沙 -> 屯門（上行 up）
-      // 同時兼顧若用戶自訂方向，依 resolveDirectionText 判定
       const termSt = getTerminusStation();
       const dirText = resolveDirectionText(termSt ? termSt.nameZh : '', state.isReversed);
       return dirText === '上行' ? 'up' : 'dn';
     }
 
-
-
-    let paTargetMode = 'right'; // 'right' (右邊站點) | 'current' (目前站點)
+    let paTargetMode = 'right';
 
     function getRightStationForRun() {
       const sts = getActiveStations();
@@ -1252,14 +1250,28 @@
     }
 
     function updateTmlAudioPreviewAndStatus() {
-      if (!isTuenMaLineSelected() || twlUsingLocalFallback) return;
+      if (twlUsingLocalFallback) return;
       const labelEl = document.getElementById('githubAudioSourceLabel');
-      const dirFolder = getTmlDirectionFolder();
-      const targetSt = getTargetStationForPa();
-      const code = targetSt ? (TML_STATION_CODES[targetSt.nameZh] || 'tum') : 'tum';
       const paPosText = paTargetMode === 'right' ? '右邊站點' : '目前站點';
-      if (labelEl) labelEl.textContent = `GitHub 音訊：./tml/${dirFolder}/${code} ${dirFolder}`;
-      updateGithubAudioStatus(`就緒 [${paPosText}]：屯馬綫 (${dirFolder === 'up' ? '上行 up' : '下行 dn'}) · ${targetSt ? targetSt.nameZh : ''} (${code} ${dirFolder})`);
+      const targetSt = getTargetStationForPa();
+
+      if (isTuenMaLineSelected()) {
+        const dirFolder = getTmlDirectionFolder();
+        const code = targetSt ? (TML_STATION_CODES[targetSt.nameZh] || 'tum') : 'tum';
+        if (labelEl) labelEl.textContent = `GitHub 音訊：./tml/${dirFolder}/${code} ${dirFolder}`;
+        updateGithubAudioStatus(`就緒 [${paPosText}]：屯馬綫 (${dirFolder === 'up' ? '上行 up' : '下行 dn'}) · ${targetSt ? targetSt.nameZh : ''} (${code} ${dirFolder})`);
+        return;
+      }
+
+      if (isTsuenWanLineSelected()) {
+        if (labelEl) labelEl.textContent = 'GitHub 音訊：./audio/twl_full.mp3';
+        updateGithubAudioStatus(`就緒 [${paPosText}]：荃灣綫 · ${targetSt ? targetSt.nameZh : ''}`);
+        return;
+      }
+
+      const lineTitle = getActiveLineTitleZh();
+      if (labelEl) labelEl.textContent = `GitHub 音訊：${lineTitle}`;
+      updateGithubAudioStatus(`就緒 [${paPosText}]：${lineTitle} · ${targetSt ? targetSt.nameZh : ''}`);
     }
 
     const TML_EXTRA_ALIASES = {
@@ -1311,12 +1323,7 @@
         player.pause();
         player.removeAttribute('src');
         player.load();
-        const dirFolder = getTmlDirectionFolder();
-        const nextInfo = getNextStationForAi();
-        const targetSt = (nextInfo && nextInfo.station) ? nextInfo.station : getCurrentStation();
-        const code = targetSt ? (TML_STATION_CODES[targetSt.nameZh] || 'tum') : 'tum';
-        if (labelEl) labelEl.textContent = `GitHub 音訊：./tml/${dirFolder}/${code} ${dirFolder}`;
-        updateGithubAudioStatus(`就緒：屯馬綫 (${dirFolder === 'up' ? '上行 up' : '下行 dn'}) · ${targetSt ? targetSt.nameZh : ''} (${code} ${dirFolder})`);
+        updateTmlAudioPreviewAndStatus();
         return;
       }
 
@@ -1329,9 +1336,27 @@
       player.load();
     }
 
-    async function playUrlWithFallback(urls, displayLabel) {
+    function speakPaFallback(stationZh, stationEn) {
+      if (!('speechSynthesis' in window) || !stationZh) return;
+      try {
+        window.speechSynthesis.cancel();
+        const isTerminus = getTerminusStation() && getTerminusStation().nameZh === stationZh;
+        const text = isTerminus
+          ? `下一站係終點站${stationZh}`
+          : `下一站${stationZh}`;
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'zh-HK';
+        utter.rate = 0.95;
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+
+    async function playUrlWithFallback(urls, displayLabel, fallbackStation = null) {
       const player = document.getElementById('twlAudioPlayer');
-      if (!player || !urls || urls.length === 0) return false;
+      if (!player || !urls || urls.length === 0) {
+        if (fallbackStation) speakPaFallback(fallbackStation.nameZh, fallbackStation.nameEn);
+        return false;
+      }
       const myToken = ++audioPlayToken;
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -1364,15 +1389,16 @@
           try {
             player.currentTime = 0;
             await player.play();
-            updateGithubAudioStatus(`正在播放：${displayLabel}`);
+            updateGithubAudioStatus(`正在播放 PA：${displayLabel}`);
             return true;
           } catch (_) {
-            updateGithubAudioStatus('請點一下畫面以啟用 iPad 音訊播放', true);
+            updateGithubAudioStatus('請點一下畫面以啟用音訊播放', true);
             return true;
           }
         }
       }
-      updateGithubAudioStatus(`找不到 ${displayLabel}`, true);
+      updateGithubAudioStatus(`找不到 ${displayLabel}（已改用語音播報）`, true);
+      if (fallbackStation) speakPaFallback(fallbackStation.nameZh, fallbackStation.nameEn);
       return false;
     }
 
@@ -1394,7 +1420,7 @@
         const p = player.play();
         if (p && typeof p.catch === 'function') {
           p.catch(() => {
-            updateGithubAudioStatus('請點一下畫面以啟用 iPad 音訊播放', true);
+            updateGithubAudioStatus('請點一下畫面以啟用音訊播放', true);
           });
         }
         return true;
@@ -1404,6 +1430,9 @@
     }
 
     async function tryPlayLineStationAudio(force = false) {
+      const nextInfo = getNextStationForAi();
+      const targetSt = (nextInfo && nextInfo.station) ? nextInfo.station : getCurrentStation();
+      const paPosText = paTargetMode === 'right' ? '右邊站點' : '目前站點';
 
       if (twlUsingLocalFallback) {
         const player = document.getElementById('twlAudioPlayer');
@@ -1411,35 +1440,49 @@
           twlCueStopAtSec = null;
           player.currentTime = 0;
           player.play().catch(() => {});
+          updateGithubAudioStatus(`正在播放 PA [${paPosText}]：本地音訊`);
           return true;
         }
       }
 
       if (isTuenMaLineSelected()) {
         const dirFolder = getTmlDirectionFolder();
-        const nextInfo = getNextStationForAi();
-        const targetSt = (nextInfo && nextInfo.station) ? nextInfo.station : getCurrentStation();
         if (!targetSt) return false;
         const code = TML_STATION_CODES[targetSt.nameZh];
-        if (!code) return false;
+        if (!code) {
+          speakPaFallback(targetSt.nameZh, targetSt.nameEn);
+          return false;
+        }
         const labelEl = document.getElementById('githubAudioSourceLabel');
         if (labelEl) labelEl.textContent = `GitHub 音訊：./tml/${dirFolder}/${code} ${dirFolder}`;
         const candidates = buildTmlCandidateUrls(targetSt.nameZh, dirFolder);
-        return await playUrlWithFallback(candidates, `tml/${dirFolder}/${code} ${dirFolder}（${targetSt.nameZh}）`);
+        return await playUrlWithFallback(
+          candidates,
+          `[${paPosText}] tml/${dirFolder}/${code} ${dirFolder}（${targetSt.nameZh}）`,
+          targetSt
+        );
       }
 
-      if (!isTwlAudioActive()) return false;
-      const nextInfo = getNextStationForAi();
-      const termIdx = getEffectiveTerminusIndex();
-      const curSt = getCurrentStation();
-      const dirMap = state.isReversed ? TWL_AUDIO_CUES.downNext : TWL_AUDIO_CUES.upNext;
-      const termMap = state.isReversed ? TWL_AUDIO_CUES.downTerminus : TWL_AUDIO_CUES.upTerminus;
+      if (isTwlAudioActive()) {
+        const termIdx = getEffectiveTerminusIndex();
+        const curSt = getCurrentStation();
+        const dirMap = state.isReversed ? TWL_AUDIO_CUES.downNext : TWL_AUDIO_CUES.upNext;
+        const termMap = state.isReversed ? TWL_AUDIO_CUES.downTerminus : TWL_AUDIO_CUES.upTerminus;
 
-      if (nextInfo && nextInfo.station && dirMap[nextInfo.station.nameZh]) {
-        return playTwlCue(dirMap[nextInfo.station.nameZh]);
+        if (targetSt && dirMap[targetSt.nameZh]) {
+          updateGithubAudioStatus(`正在播放 PA [${paPosText}]：荃灣綫 · ${targetSt.nameZh}`);
+          return playTwlCue(dirMap[targetSt.nameZh]);
+        }
+        if (curSt && state.currentStationIndex === termIdx && termMap[curSt.nameZh]) {
+          updateGithubAudioStatus(`正在播放 PA [${paPosText}]：荃灣綫終點 · ${curSt.nameZh}`);
+          return playTwlCue(termMap[curSt.nameZh]);
+        }
       }
-      if (curSt && state.currentStationIndex === termIdx && termMap[curSt.nameZh]) {
-        return playTwlCue(termMap[curSt.nameZh]);
+
+      if (targetSt) {
+        updateGithubAudioStatus(`正在播放 PA [${paPosText}]：${targetSt.nameZh}`);
+        speakPaFallback(targetSt.nameZh, targetSt.nameEn);
+        return true;
       }
       return false;
     }
@@ -1891,7 +1934,6 @@
       const termSelect = document.getElementById('terminusSelect');
       termSelect.innerHTML = '';
       if (activeBranchCfg && !state.isReversed) {
-        // 上行（往支線終點）：提供中途站 + 兩條支線總站供直接切換
         const trunk = sts.slice(0, sts.length - 1);
         trunk.forEach((st, idx) => {
           const opt = document.createElement('option');
@@ -2045,7 +2087,6 @@
       `;
     }
 
-    // 只有「上行」(state.isReversed === false) 且「唔經過嗰個分叉位」先會閃
     function renderTkoForkSvgHtml(forkInfo, svgW, termIdx, currentIdx, isBlinking, isLeftSide, curStNameZh, isZoomed, greyFlashAll = false) {
       const solidColor = COLORS.tseungKwanO;
       const greyLine = '#c7c7c7';
@@ -2056,7 +2097,6 @@
       const termSt = activeSts[termIdx];
       const termName = termSt ? termSt.nameZh : forkInfo.selectedTerminusZh;
       const isFullOverview = state.screenMode === 'fullRoute';
-      const isUpDirection = !state.isReversed;
 
       let poLamBranchActive = false;
       let lohasBranchActive = false;
@@ -2093,12 +2133,6 @@
       const atOrApproaching = (stZh) => (!isTkoArriving && curStNameZh === stZh) ||
         (isTkoArriving && (nextStNameZh === stZh || (curStNameZh === stZh && currentIdx === termIdx)));
 
-      // 將軍澳線分叉燈規則：
-      // 1. 到達／停在將軍澳（TKO）時：
-      //    - 終點係「康城」（LHP） -> 只閃「坑口」及「寶琳」（HAH and POA）
-      //    - 終點係「寶琳」（POA）（或「坑口」 HAH） -> 只閃「康城」（LHP）
-      // 2. 下一站係「坑口」或「寶琳」（或停在坑口／寶琳）：
-      //    - 亦會閃對應嘅下一站／終點站燈（到站／停靠坑口時閃坑口，到站／停靠寶琳時閃寶琳）
       const atTko = atOrApproaching('將軍澳');
       const isLohasTerminus = termName === '康城';
       const isPoLamOrHangHauTerminus = termName === '寶琳' || termName === '坑口';
@@ -2144,17 +2178,14 @@
               <path class="${lowerGreyFlash}" d="${lowerPath}" fill="none" stroke="${lowerStroke}" stroke-width="${barH}" stroke-linecap="round" />
               <line class="${stemGreyFlash}" x1="${mergeX}" y1="${mainTrackY}" x2="${svgW}" y2="${mainTrackY}" stroke="${stemColor}" stroke-width="${barH}" stroke-linecap="butt" />
 
-              <!-- 寶琳 -->
               <text class="${poLamFlashCls ? 'grey-zone-flash' : ''}" x="${poLamX}" y="${upperY - (isZoomed ? 27 : 22)}" text-anchor="middle" fill="${poLamTextFg}" font-size="${zhFontSize}" font-weight="900" style="font-family:'Noto Serif HK','Noto Sans HK',serif;">寶琳</text>
               <text class="${poLamFlashCls ? 'grey-zone-flash' : ''}" x="${poLamX}" y="${upperY - (isZoomed ? 13 : 11)}" text-anchor="middle" fill="${poLamTextFg}" font-size="${enFontSize}" font-weight="800">Po Lam</text>
               ${renderForkTransferFlashHtml(poLamX, upperY, circleR, poLamFlash, poLamTextFg === greyText ? '#a6a6a6' : '#111827', poLamFlashCls)}
 
-              <!-- 坑口 -->
               <text class="${hangHauFlashCls ? 'grey-zone-flash' : ''}" x="${hangHauX}" y="${upperY - (isZoomed ? 27 : 22)}" text-anchor="middle" fill="${upperFg}" font-size="${zhFontSize}" font-weight="900" style="font-family:'Noto Serif HK','Noto Sans HK',serif;">坑口</text>
               <text class="${hangHauFlashCls ? 'grey-zone-flash' : ''}" x="${hangHauX}" y="${upperY - (isZoomed ? 13 : 11)}" text-anchor="middle" fill="${upperFg}" font-size="${enFontSize}" font-weight="800">Hang Hau</text>
               ${renderForkTransferFlashHtml(hangHauX, upperY, circleR, hangHauFlash, poLamBranchActive ? '#111827' : '#a6a6a6', hangHauFlashCls)}
 
-              <!-- 康城 -->
               ${renderForkTransferFlashHtml(poLamX, lowerY, circleR, lohasFlash, lohasBranchActive ? '#111827' : '#a6a6a6', Boolean(lowerGreyFlash))}
               <text class="${lowerGreyFlash}" x="${poLamX}" y="${lowerY + (isZoomed ? 24 : 20)}" text-anchor="middle" fill="${lowerFg}" font-size="${zhFontSize}" font-weight="900" style="font-family:'Noto Serif HK','Noto Sans HK',serif;">康城</text>
               <text class="${lowerGreyFlash}" x="${poLamX}" y="${lowerY + (isZoomed ? 38 : 31)}" text-anchor="middle" fill="${lowerFg}" font-size="${enFontSize}" font-weight="800">LOHAS Park</text>
@@ -2183,17 +2214,14 @@
             ${passedHangHau ? `<path class="${greyFlashAll ? 'grey-zone-flash' : ''}" d="M ${splitX} ${mainTrackY} C ${splitX + (curveEndX - splitX) * 0.55} ${mainTrackY}, ${splitX + (curveEndX - splitX) * 0.45} ${upperY}, ${curveEndX} ${upperY} L ${hangHauX} ${upperY}" fill="none" stroke="${greyLine}" stroke-width="${barH}" />` : ''}
             <path class="${lowerGreyFlash}" d="${lowerPath}" fill="none" stroke="${lowerStroke}" stroke-width="${barH}" stroke-linecap="round" />
 
-            <!-- 坑口 -->
             <text class="${hangHauFlashCls ? 'grey-zone-flash' : ''}" x="${hangHauX}" y="${upperY - (isZoomed ? 27 : 22)}" text-anchor="middle" fill="${hangHauFg}" font-size="${zhFontSize}" font-weight="900" style="font-family:'Noto Serif HK','Noto Sans HK',serif;">坑口</text>
             <text class="${hangHauFlashCls ? 'grey-zone-flash' : ''}" x="${hangHauX}" y="${upperY - (isZoomed ? 13 : 11)}" text-anchor="middle" fill="${hangHauFg}" font-size="${enFontSize}" font-weight="800">Hang Hau</text>
             ${renderForkTransferFlashHtml(hangHauX, upperY, circleR, hangHauFlash, hangHauFg === greyText ? '#a6a6a6' : '#111827', hangHauFlashCls)}
 
-            <!-- 寶琳 -->
             <text class="${upperGreyFlash}" x="${endX}" y="${upperY - (isZoomed ? 27 : 22)}" text-anchor="middle" fill="${upperFg}" font-size="${zhFontSize}" font-weight="900" style="font-family:'Noto Serif HK','Noto Sans HK',serif;">寶琳</text>
             <text class="${upperGreyFlash}" x="${endX}" y="${upperY - (isZoomed ? 13 : 11)}" text-anchor="middle" fill="${upperFg}" font-size="${enFontSize}" font-weight="800">Po Lam</text>
             ${renderForkTransferFlashHtml(endX, upperY, circleR, poLamFlash, poLamBranchActive ? '#111827' : '#a6a6a6', Boolean(upperGreyFlash))}
 
-            <!-- 康城 -->
             ${renderForkTransferFlashHtml(endX, lowerY, circleR, lohasFlash, lohasBranchActive ? '#111827' : '#a6a6a6', Boolean(lowerGreyFlash))}
             <text class="${lowerGreyFlash}" x="${endX}" y="${lowerY + (isZoomed ? 24 : 20)}" text-anchor="middle" fill="${lowerFg}" font-size="${zhFontSize}" font-weight="900" style="font-family:'Noto Serif HK','Noto Sans HK',serif;">康城</text>
             <text class="${lowerGreyFlash}" x="${endX}" y="${lowerY + (isZoomed ? 38 : 31)}" text-anchor="middle" fill="${lowerFg}" font-size="${enFontSize}" font-weight="800">LOHAS Park</text>
@@ -2215,7 +2243,6 @@
       `;
     }
 
-    // 只有「上行」(state.isReversed === false) 且「唔經過嗰個分叉位」先會閃
     function renderEastRailForkSvgHtml(forkInfo, svgW, termIdx, currentIdx, isBlinking, isLeftSide, curStNameZh, isZoomed, greyFlashAll = false) {
       const solidColor = COLORS.eastRail;
       const greyLine = '#c7c7c7';
@@ -2226,7 +2253,6 @@
       const termSt = activeSts[termIdx];
       const termName = termSt ? termSt.nameZh : forkInfo.selectedTerminusZh;
       const isFullOverview = state.screenMode === 'fullRoute';
-      const isUpDirection = !state.isReversed;
 
       let loWuActive = false;
       let lokMaChauActive = false;
@@ -2263,10 +2289,6 @@
       const atOrApproaching = (stZh) => (!isArrivingMode && curStNameZh === stZh) ||
         (isArrivingMode && (nextStNameZh === stZh || (curStNameZh === stZh && currentIdx === termIdx)));
 
-      // 東鐵綫分叉燈規則：
-      // 到達／停在上水時：
-      // - 終點係「羅湖」 -> 只閃「落馬洲」
-      // - 終點係「落馬洲」 -> 只閃「羅湖」
       const atSheungShui = atOrApproaching('上水');
       const loWuFlash = atSheungShui && termName === '落馬洲' && isBlinking;
       const lokMaChauFlash = atSheungShui && termName === '羅湖' && isBlinking;
@@ -2289,12 +2311,10 @@
               <path class="${lowerGreyFlash}" d="${lowerPath}" fill="none" stroke="${lowerStroke}" stroke-width="${barH}" stroke-linecap="round" />
               <line class="${stemGreyFlash}" x1="${mergeX}" y1="${mainTrackY}" x2="${svgW}" y2="${mainTrackY}" stroke="${stemColor}" stroke-width="${barH}" stroke-linecap="butt" />
 
-              <!-- 羅湖 -->
               <text class="${upperGreyFlash}" x="${startX}" y="${upperY - (isZoomed ? 27 : 22)}" text-anchor="middle" fill="${upperFg}" font-size="${zhFontSize}" font-weight="900" style="font-family:'Noto Serif HK','Noto Sans HK',serif;">羅湖</text>
               <text class="${upperGreyFlash}" x="${startX}" y="${upperY - (isZoomed ? 13 : 11)}" text-anchor="middle" fill="${upperFg}" font-size="${enFontSize}" font-weight="800">Lo Wu</text>
               ${renderForkTransferFlashHtml(startX, upperY, circleR, loWuFlash, loWuActive ? '#111827' : '#a6a6a6', Boolean(upperGreyFlash))}
 
-              <!-- 落馬洲 -->
               ${renderForkTransferFlashHtml(startX, lowerY, circleR, lokMaChauFlash, lokMaChauActive ? '#111827' : '#a6a6a6', Boolean(lowerGreyFlash))}
               <text class="${lowerGreyFlash}" x="${startX}" y="${lowerY + (isZoomed ? 24 : 20)}" text-anchor="middle" fill="${lowerFg}" font-size="${zhFontSize}" font-weight="900" style="font-family:'Noto Serif HK','Noto Sans HK',serif;">落馬洲</text>
               <text class="${lowerGreyFlash}" x="${startX}" y="${lowerY + (isZoomed ? 38 : 31)}" text-anchor="middle" fill="${lowerFg}" font-size="${enFontSize}" font-weight="800">Lok Ma Chau</text>
@@ -2324,12 +2344,10 @@
             <path class="${upperGreyFlash}" d="${upperPath}" fill="none" stroke="${upperStroke}" stroke-width="${barH}" stroke-linecap="round" />
             <path class="${lowerGreyFlash}" d="${lowerPath}" fill="none" stroke="${lowerStroke}" stroke-width="${barH}" stroke-linecap="round" />
 
-            <!-- 羅湖 -->
             <text class="${upperGreyFlash}" x="${endX}" y="${upperY - (isZoomed ? 27 : 22)}" text-anchor="middle" fill="${upperFg}" font-size="${zhFontSize}" font-weight="900" style="font-family:'Noto Serif HK','Noto Sans HK',serif;">羅湖</text>
             <text class="${upperGreyFlash}" x="${endX}" y="${upperY - (isZoomed ? 13 : 11)}" text-anchor="middle" fill="${upperFg}" font-size="${enFontSize}" font-weight="800">Lo Wu</text>
             ${renderForkTransferFlashHtml(endX, upperY, circleR, loWuFlash, loWuActive ? '#111827' : '#a6a6a6', Boolean(upperGreyFlash))}
 
-            <!-- 落馬洲 -->
             ${renderForkTransferFlashHtml(endX, lowerY, circleR, lokMaChauFlash, lokMaChauActive ? '#111827' : '#a6a6a6', Boolean(lowerGreyFlash))}
             <text class="${lowerGreyFlash}" x="${endX}" y="${lowerY + (isZoomed ? 24 : 20)}" text-anchor="middle" fill="${lowerFg}" font-size="${zhFontSize}" font-weight="900" style="font-family:'Noto Serif HK','Noto Sans HK',serif;">落馬洲</text>
             <text class="${lowerGreyFlash}" x="${endX}" y="${lowerY + (isZoomed ? 38 : 31)}" text-anchor="middle" fill="${lowerFg}" font-size="${enFontSize}" font-weight="800">Lok Ma Chau</text>
@@ -2346,12 +2364,6 @@
     }
 
     function renderStationNodeHtml(station, nextColor, defaultColor, displayIdx, origIdx, currentIdx, termIdx, totalDisplay, isBlinking, isZoomed, widthPx, forkSide, greyFlashAll = false) {
-      // Once a station is passed (origIdx < currentIdx) or past terminus (origIdx > termIdx),
-      // that station, its text, its transfer indicators, and its adjacent track segments turn grey.
-      // When approaching the next station (origIdx === currentIdx + 1), the segment from the
-      // passed/previous station leading into the active/approaching station is also greyed out.
-      // Keep the current/origin station colored until advancing past it (origIdx < currentIdx),
-      // so e.g. at Adm (0) it stays blue, advancing to EXC (1) turns Adm (0) grey while EXC stays colored.
       const isInactive = origIdx < currentIdx || origIdx > termIdx;
       const isCurrent = origIdx === currentIdx;
       const isRightForkAnchor = forkSide === 'right';
@@ -3005,6 +3017,10 @@
         panDragState.isDragging = false;
       });
 
+      document.getElementById('playPaBtn').addEventListener('click', () => {
+        tryPlayLineStationAudio(true);
+      });
+
       document.getElementById('githubAudioSourceBtn').addEventListener('click', () => {
         connectGithubAudioSource(true);
         tryPlayLineStationAudio(true);
@@ -3017,7 +3033,7 @@
 
       document.getElementById('paTargetPositionSelect').addEventListener('change', (e) => {
         paTargetMode = e.target.value === 'current' ? 'current' : 'right';
-        connectGithubAudioSource(false);
+        updateTmlAudioPreviewAndStatus();
       });
 
       document.getElementById('localAudioFallbackInput').addEventListener('change', (e) => {
